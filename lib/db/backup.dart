@@ -53,6 +53,7 @@ Future<void> exportGames() async {
                 GameType.karten: 'Karten',
                 GameType.brett: 'Brett',
                 GameType.penAndPaper: 'Pen and Paper',
+                GameType.wuerfel: 'Würfel',
               }[t]!)
           .join(', '),
       _d(g.lastPlayed),
@@ -152,20 +153,24 @@ Set<GameType> _parseTypes(String s, Set<GameType> def) {
   if (t.contains('pen') || t.contains('paper') || t.contains('rollen')) {
     r.add(GameType.penAndPaper);
   }
+    if (t.contains('würfel') || t.contains('wuerfel') || t.contains('wurfel')) {
+    r.add(GameType.wuerfel);
+  }
   return r.isEmpty ? def : r;
 }
 
+
 /// Gibt null zurück, wenn der Dialog abgebrochen wurde.
 Future<ImportResult?> importGames() async {
-  final pick = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['zip', 'csv'],
-    withData: true,
   );
-  if (pick == null) return null;
-  final file = pick.files.single;
-  final bytes = file.bytes ?? await File(file.path!).readAsBytes();
-
+  if (picked.isEmpty) return null; // abgebrochen
+  final file = picked.first;
+  
+  final bytes = await File(file.path!).readAsBytes();
+  
   String csvText;
   final images = <String, List<int>>{}; // Dateiname -> Bytes
 

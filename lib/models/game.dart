@@ -1,5 +1,5 @@
 enum Complexity { einfach, mittel, komplex }
-enum GameType { karten, brett, penAndPaper }
+enum GameType { karten, brett, penAndPaper, wuerfel }
 
 class Game {
   final int? id;

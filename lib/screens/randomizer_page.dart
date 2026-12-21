@@ -39,6 +39,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
     GameType.karten: 'Karten',
     GameType.brett: 'Brett',
     GameType.penAndPaper: 'Pen & Paper',
+    GameType.wuerfel: 'Würfel',
   };
 
   @override

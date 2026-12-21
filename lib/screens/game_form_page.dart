@@ -25,6 +25,7 @@ class _GameFormPageState extends State<GameFormPage> {
     GameType.karten: 'Karten',
     GameType.brett: 'Brett',
     GameType.penAndPaper: 'Pen & Paper',
+    GameType.wuerfel: 'Würfel',
   };
   static const _complexityLabels = {
     Complexity.einfach: 'Einfach',
