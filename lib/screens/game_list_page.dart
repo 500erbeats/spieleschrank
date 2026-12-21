@@ -4,6 +4,7 @@ import '../models/game.dart';
 import 'game_form_page.dart';
 import '../theme.dart';
 import 'randomizer_page.dart';
+import '../db/backup.dart';
 
 class GameListPage extends StatefulWidget {
   const GameListPage({super.key});
@@ -109,6 +110,31 @@ class _GameListPageState extends State<GameListPage> {
             icon: Icon(_onlyFavs ? Icons.star : Icons.star_border),
             tooltip: 'Nur Favoriten',
             onPressed: () => setState(() => _onlyFavs = !_onlyFavs),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                if (v == 'export') {
+                  await exportGames();
+                } else {
+                  final r = await importGames();
+                  if (r == null) return;
+                  await _load();
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(
+                        '${r.added} neu, ${r.updated} aktualisiert'
+                        '${r.skipped > 0 ? ', ${r.skipped} übersprungen' : ''}'),
+                  ));
+                }
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('Fehler: $e')));
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'export', child: Text('Exportieren / Teilen')),
+              PopupMenuItem(value: 'import', child: Text('Importieren')),
+            ],
           ),
         ],
         bottom: PreferredSize(
