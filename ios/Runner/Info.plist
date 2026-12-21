@@ -66,9 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Für Fotos der Spieleschachteln</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Um Fotos der Spieleschachteln auszuwählen</string>
 </dict>
-<key>NSCameraUsageDescription</key>
-<string>Für Fotos der Spieleschachteln</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>Um Fotos der Spieleschachteln auszuwählen</string>
 </plist>

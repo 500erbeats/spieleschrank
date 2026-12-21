@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../db/game_db.dart';
 import '../models/game.dart';
 import 'game_form_page.dart';
+import '../theme.dart';
+import 'randomizer_page.dart';
 
 class GameListPage extends StatefulWidget {
   const GameListPage({super.key});
@@ -90,9 +92,19 @@ class _GameListPageState extends State<GameListPage> {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(
+            appBar: AppBar(
         title: const Text('Spieleschrank'),
+        flexibleSpace: const WoodBackground(),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.casino),
+            tooltip: 'Zufallsspiel',
+            onPressed: () async {
+              await Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const RandomizerPage()));
+              _load(); // falls dort "gespielt" markiert wurde
+            },
+          ),
           IconButton(
             icon: Icon(_onlyFavs ? Icons.star : Icons.star_border),
             tooltip: 'Nur Favoriten',

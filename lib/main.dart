@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'db/game_db.dart';
 import 'screens/game_list_page.dart';
+import 'theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,11 +15,8 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Spieleschrank',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorSchemeSeed: Colors.deepPurple, useMaterial3: true),
-        darkTheme: ThemeData(
-            colorSchemeSeed: Colors.deepPurple,
-            brightness: Brightness.dark,
-            useMaterial3: true),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
         home: const GameListPage(),
       );
 }
