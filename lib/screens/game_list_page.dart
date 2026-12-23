@@ -28,12 +28,14 @@ class _GameListPageState extends State<GameListPage> {
     if (mounted) setState(() => _games = g);
   }
 
-  Future<void> _openForm([Game? g]) async {
-    final changed = await Navigator.push<bool>(
+    Future<void> _openForm([Game? g]) async {
+    final result = await Navigator.push<Object>(
       context,
       MaterialPageRoute(builder: (_) => GameFormPage(game: g)),
     );
-    if (changed == true) _load();
+    if (result == null) return;
+    await _load();
+    if (result is Game) _showUndo(result);
   }
 
   Future<void> _toggleFav(Game g) async {
@@ -57,10 +59,7 @@ class _GameListPageState extends State<GameListPage> {
     _load();
   }
 
-  Future<void> _delete(Game g) async {
-    await GameDb.instance.delete(g.id!);
-    await _load();
-    if (!mounted) return;
+    void _showUndo(Game g) {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('„${g.name}“ gelöscht'),
@@ -171,7 +170,6 @@ class _GameListPageState extends State<GameListPage> {
             ),
     );
   }
-
   Widget _tile(Game g) {
     final img = imageFile(g.imagePath);
     final players = g.minPlayers == g.maxPlayers
@@ -183,70 +181,60 @@ class _GameListPageState extends State<GameListPage> {
       Complexity.komplex: 'komplex',
     }[g.complexity]!;
 
-    return Dismissible(
-      key: ValueKey(g.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Colors.red,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      onDismissed: (_) => _delete(g),
-      child: InkWell(
-        onTap: () => _openForm(g),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: img != null && img.existsSync()
-                      ? Image.file(img, fit: BoxFit.cover)
-                      : Container(
-                          color: Colors.black12,
-                          child: const Icon(Icons.casino, size: 32)),
-                ),
+    return InkWell(
+      onTap: () => _openForm(g),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 72,
+                height: 72,
+                child: img != null && img.existsSync()
+                    ? Image.file(img, fit: BoxFit.cover)
+                    : Container(
+                        color: Colors.black12,
+                        child: const Icon(Icons.casino, size: 32)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(g.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 2),
-                    Text('$players Spieler · ${g.durationMin} Min. · $cx · ab ${g.minAge}',
-                        style: Theme.of(context).textTheme.bodySmall),
-                    Text(_lastPlayedText(g.lastPlayed),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: g.lastPlayed == null ? Colors.orange : null)),
-                  ],
-                ),
-              ),
-              Column(
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(g.favorite ? Icons.star : Icons.star_border,
-                        color: g.favorite ? Colors.amber : null),
-                    onPressed: () => _toggleFav(g),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.check_circle_outline),
-                    tooltip: 'Gespielt',
-                    onPressed: () => _markPlayed(g),
-                  ),
+                  Text(g.name,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(
+                      '$players Spieler · ${g.durationMin} Min. · $cx · ab ${g.minAge}',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  Text(_lastPlayedText(g.lastPlayed),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: g.lastPlayed == null ? Colors.orange : null)),
                 ],
               ),
-            ],
-          ),
+            ),
+            Column(
+              children: [
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(g.favorite ? Icons.star : Icons.star_border,
+                      color: g.favorite ? Colors.amber : null),
+                  onPressed: () => _toggleFav(g),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.check_circle_outline),
+                  tooltip: 'Gespielt',
+                  onPressed: () => _markPlayed(g),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

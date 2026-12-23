@@ -80,6 +80,30 @@ class _GameFormPageState extends State<GameFormPage> {
         ),
       );
 
+  Future<void> _delete() async {
+    final g = widget.game!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Spiel löschen?'),
+        content: Text('„${g.name}“ wird aus dem Spieleschrank entfernt.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Löschen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await GameDb.instance.delete(g.id!);
+    if (mounted) Navigator.pop(context, g); // Liste zeigt dann "Rückgängig"
+  }
+
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) return;
@@ -103,7 +127,15 @@ class _GameFormPageState extends State<GameFormPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.game == null ? 'Neues Spiel' : 'Spiel bearbeiten'),
-        actions: [IconButton(icon: const Icon(Icons.check), onPressed: _save)],
+                actions: [
+          if (widget.game != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Löschen',
+              onPressed: _delete,
+            ),
+          IconButton(icon: const Icon(Icons.check), onPressed: _save),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
