@@ -70,5 +70,7 @@
 	<string>Für Fotos der Spieleschachteln</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Um Fotos der Spieleschachteln auszuwählen</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
