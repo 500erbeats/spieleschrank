@@ -69,7 +69,7 @@ class _WoodPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.6 + rnd.nextDouble() * 1.2
           ..color = (rnd.nextBool() ? Colors.black : Colors.white)
-              .withOpacity(0.05 + rnd.nextDouble() * 0.07),
+              .withValues(alpha: 0.05 + rnd.nextDouble() * 0.07),
       );
     }
   }

@@ -9,12 +9,21 @@ import '../models/game.dart';
 import 'game_db.dart';
 
 const _header = [
-  'Name', 'Spieler_von', 'Spieler_bis', 'Dauer_Min', 'Komplexitaet',
-  'Alter', 'Spielart', 'Zuletzt_gespielt', 'Favorit', 'Bild',
+  'Name',
+  'Spieler_von',
+  'Spieler_bis',
+  'Dauer_Min',
+  'Komplexitaet',
+  'Alter',
+  'Tags',
+  'Zuletzt_gespielt',
+  'Favorit',
+  'Bild',
+  'Notizen',
 ];
 
 String _esc(String s) =>
-    (s.contains(';') || s.contains('"') || s.contains('\n'))
+    (s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r'))
         ? '"${s.replaceAll('"', '""')}"'
         : s;
 
@@ -42,23 +51,13 @@ Future<void> exportGames() async {
       '${g.minPlayers}',
       '${g.maxPlayers}',
       '${g.durationMin}',
-      const {
-        Complexity.einfach: 'einfach',
-        Complexity.mittel: 'mittel',
-        Complexity.komplex: 'komplex',
-      }[g.complexity]!,
+      g.complexity.label.toLowerCase(),
       '${g.minAge}',
-      g.types
-          .map((t) => const {
-                GameType.karten: 'Karten',
-                GameType.brett: 'Brett',
-                GameType.penAndPaper: 'Pen and Paper',
-                GameType.wuerfel: 'Würfel',
-              }[t]!)
-          .join(', '),
+      g.types.map((t) => t.label).join(', '),
       _d(g.lastPlayed),
       g.favorite ? 'ja' : 'nein',
       img,
+      g.notes,
     ];
     lines.add(cells.map(_esc).join(';'));
   }
@@ -139,9 +138,24 @@ DateTime? _parseDate(String s) {
 Complexity _parseCx(String s, Complexity def) {
   final t = s.trim().toLowerCase();
   if (t.isEmpty) return def;
-  if (t.startsWith('komplex') || t.startsWith('schwer')) return Complexity.komplex;
-  if (t.startsWith('mittel')) return Complexity.mittel;
-  return Complexity.einfach;
+  if (t.startsWith('locker') || t.startsWith('einfach') || t.startsWith('gr')) {
+    return Complexity.locker;
+  }
+  if (t.startsWith('familie') ||
+      t.startsWith('mittel') ||
+      t.startsWith('gelb')) {
+    return Complexity.familie;
+  }
+  if (t.startsWith('kenner') ||
+      t.startsWith('komplex') ||
+      t.startsWith('schwer') ||
+      t.startsWith('rot')) {
+    return Complexity.kenner;
+  }
+  if (t.startsWith('experte') || t.startsWith('schwarz')) {
+    return Complexity.experte;
+  }
+  return def;
 }
 
 Set<GameType> _parseTypes(String s, Set<GameType> def) {
@@ -153,24 +167,24 @@ Set<GameType> _parseTypes(String s, Set<GameType> def) {
   if (t.contains('pen') || t.contains('paper') || t.contains('rollen')) {
     r.add(GameType.penAndPaper);
   }
-    if (t.contains('würfel') || t.contains('wuerfel') || t.contains('wurfel')) {
+  if (t.contains('würfel') || t.contains('wuerfel') || t.contains('wurfel')) {
     r.add(GameType.wuerfel);
   }
+  if (t.contains('koop')) r.add(GameType.kooperation);
+  if (t.contains('reise')) r.add(GameType.reisespiel);
   return r.isEmpty ? def : r;
 }
 
-
 /// Gibt null zurück, wenn der Dialog abgebrochen wurde.
 Future<ImportResult?> importGames() async {
-    final picked = await FilePicker.pickFiles(
+  final picked = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['zip', 'csv'],
   );
   if (picked.isEmpty) return null; // abgebrochen
   final file = picked.first;
-  
   final bytes = await File(file.path!).readAsBytes();
-  
+
   String csvText;
   final images = <String, List<int>>{}; // Dateiname -> Bytes
 
@@ -252,7 +266,11 @@ Future<ImportResult?> importGames() async {
       ..durationMin = int.tryParse(cell('dauer_min')) ?? g.durationMin
       ..complexity = _parseCx(cell('komplexitaet'), g.complexity)
       ..minAge = int.tryParse(cell('alter')) ?? g.minAge
-      ..types = _parseTypes(cell('spielart'), g.types);
+      ..types = _parseTypes(
+          cell('tags').isNotEmpty ? cell('tags') : cell('spielart'), g.types);
+
+    final note = cell('notizen');
+    if (note.isNotEmpty) g.notes = note;
 
     if (old == null) {
       // Neue Spiele: "zuletzt gespielt" und Favorit aus der Datei

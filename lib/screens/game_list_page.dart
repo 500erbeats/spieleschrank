@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../db/backup.dart';
 import '../db/game_db.dart';
 import '../models/game.dart';
-import 'game_form_page.dart';
 import '../theme.dart';
+import 'game_form_page.dart';
 import 'randomizer_page.dart';
-import '../db/backup.dart';
 
 class GameListPage extends StatefulWidget {
   const GameListPage({super.key});
@@ -28,7 +28,7 @@ class _GameListPageState extends State<GameListPage> {
     if (mounted) setState(() => _games = g);
   }
 
-    Future<void> _openForm([Game? g]) async {
+  Future<void> _openForm([Game? g]) async {
     final result = await Navigator.push<Object>(
       context,
       MaterialPageRoute(builder: (_) => GameFormPage(game: g)),
@@ -59,7 +59,7 @@ class _GameListPageState extends State<GameListPage> {
     _load();
   }
 
-    void _showUndo(Game g) {
+  void _showUndo(Game g) {
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('„${g.name}“ gelöscht'),
@@ -71,6 +71,25 @@ class _GameListPageState extends State<GameListPage> {
         },
       ),
     ));
+  }
+
+  Future<void> _menu(String v) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (v == 'export') {
+        await exportGames();
+      } else {
+        final r = await importGames();
+        if (r == null) return;
+        await _load();
+        messenger.showSnackBar(SnackBar(
+          content: Text('${r.added} neu, ${r.updated} aktualisiert'
+              '${r.skipped > 0 ? ', ${r.skipped} übersprungen' : ''}'),
+        ));
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Fehler: $e')));
+    }
   }
 
   String _lastPlayedText(DateTime? d) {
@@ -92,7 +111,7 @@ class _GameListPageState extends State<GameListPage> {
         .toList();
 
     return Scaffold(
-            appBar: AppBar(
+      appBar: AppBar(
         title: const Text('Spieleschrank'),
         flexibleSpace: const WoodBackground(),
         actions: [
@@ -111,27 +130,10 @@ class _GameListPageState extends State<GameListPage> {
             onPressed: () => setState(() => _onlyFavs = !_onlyFavs),
           ),
           PopupMenuButton<String>(
-            onSelected: (v) async {
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                if (v == 'export') {
-                  await exportGames();
-                } else {
-                  final r = await importGames();
-                  if (r == null) return;
-                  await _load();
-                  messenger.showSnackBar(SnackBar(
-                    content: Text(
-                        '${r.added} neu, ${r.updated} aktualisiert'
-                        '${r.skipped > 0 ? ', ${r.skipped} übersprungen' : ''}'),
-                  ));
-                }
-              } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Fehler: $e')));
-              }
-            },
+            onSelected: _menu,
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'export', child: Text('Exportieren / Teilen')),
+              PopupMenuItem(
+                  value: 'export', child: Text('Exportieren / Teilen')),
               PopupMenuItem(value: 'import', child: Text('Importieren')),
             ],
           ),
@@ -158,10 +160,12 @@ class _GameListPageState extends State<GameListPage> {
       ),
       body: shown.isEmpty
           ? Center(
-              child: Text(_games.isEmpty
-                  ? 'Noch keine Spiele.\nTipp auf + zum Anlegen.'
-                  : 'Nichts gefunden.',
-                  textAlign: TextAlign.center),
+              child: Text(
+                _games.isEmpty
+                    ? 'Noch keine Spiele.\nTipp auf + zum Anlegen.'
+                    : 'Nichts gefunden.',
+                textAlign: TextAlign.center,
+              ),
             )
           : ListView.builder(
               padding: const EdgeInsets.only(bottom: 88),
@@ -170,16 +174,13 @@ class _GameListPageState extends State<GameListPage> {
             ),
     );
   }
+
   Widget _tile(Game g) {
     final img = imageFile(g.imagePath);
     final players = g.minPlayers == g.maxPlayers
         ? '${g.minPlayers}'
         : '${g.minPlayers}–${g.maxPlayers}';
-    final cx = const {
-      Complexity.einfach: 'einfach',
-      Complexity.mittel: 'mittel',
-      Complexity.komplex: 'komplex',
-    }[g.complexity]!;
+    final small = Theme.of(context).textTheme.bodySmall;
 
     return InkWell(
       onTap: () => _openForm(g),
@@ -192,11 +193,12 @@ class _GameListPageState extends State<GameListPage> {
               child: SizedBox(
                 width: 72,
                 height: 72,
-                child: img != null && img.existsSync()
-                    ? Image.file(img, fit: BoxFit.cover)
-                    : Container(
-                        color: Colors.black12,
-                        child: const Icon(Icons.casino, size: 32)),
+                child: Container(
+                  color: Colors.black12,
+                  child: img != null && img.existsSync()
+                      ? Image.file(img, fit: BoxFit.contain)
+                      : const Icon(Icons.casino, size: 32),
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -209,12 +211,23 @@ class _GameListPageState extends State<GameListPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '$players Spieler · ${g.durationMin} Min. · '),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Icon(Icons.circle,
+                            size: 10, color: g.complexity.color),
+                      ),
+                      TextSpan(text: ' ${g.complexity.label} · ab ${g.minAge}'),
+                    ]),
+                    style: small,
+                  ),
                   Text(
-                      '$players Spieler · ${g.durationMin} Min. · $cx · ab ${g.minAge}',
-                      style: Theme.of(context).textTheme.bodySmall),
-                  Text(_lastPlayedText(g.lastPlayed),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: g.lastPlayed == null ? Colors.orange : null)),
+                    _lastPlayedText(g.lastPlayed),
+                    style: small?.copyWith(
+                        color: g.lastPlayed == null ? Colors.orange : null),
+                  ),
                 ],
               ),
             ),

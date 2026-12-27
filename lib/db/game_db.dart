@@ -27,7 +27,7 @@ class GameDb {
     final path = join(await getDatabasesPath(), 'spieleschrank.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (d, _) => d.execute('''
         CREATE TABLE games(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,13 +35,20 @@ class GameDb {
           imagePath TEXT,
           minPlayers INTEGER, maxPlayers INTEGER, durationMin INTEGER,
           complexity INTEGER, minAge INTEGER, types TEXT,
-          lastPlayed INTEGER, favorite INTEGER DEFAULT 0
+          lastPlayed INTEGER, favorite INTEGER DEFAULT 0,
+          notes TEXT DEFAULT ''
         )'''),
+      onUpgrade: (d, oldV, _) async {
+        if (oldV < 2) {
+          await d.execute("ALTER TABLE games ADD COLUMN notes TEXT DEFAULT ''");
+        }
+      },
     );
   }
 
   Future<List<Game>> all() async {
-    final rows = await (await _database).query('games', orderBy: 'name COLLATE NOCASE');
+    final rows =
+        await (await _database).query('games', orderBy: 'name COLLATE NOCASE');
     return rows.map(Game.fromMap).toList();
   }
 

@@ -19,9 +19,9 @@ class _RandomizerPageState extends State<RandomizerPage> {
   List<Game> _all = [];
 
   // Filter
-  int? _players;                 // null = egal, 8 = "8+"
-  double _maxDuration = 240;     // 240 = egal
-  double _youngest = 0;          // 0 = egal
+  int? _players; // null = egal, 8 = "8+"
+  double _maxDuration = 240; // 240 = egal
+  double _youngest = 0; // 0 = egal
   final Set<Complexity> _cx = {};
   final Set<GameType> _types = {};
   bool _onlyFavs = false;
@@ -29,18 +29,6 @@ class _RandomizerPageState extends State<RandomizerPage> {
 
   bool _spinning = false;
   Game? _winner;
-
-  static const _cxLabels = {
-    Complexity.einfach: 'Einfach',
-    Complexity.mittel: 'Mittel',
-    Complexity.komplex: 'Komplex',
-  };
-  static const _typeLabels = {
-    GameType.karten: 'Karten',
-    GameType.brett: 'Brett',
-    GameType.penAndPaper: 'Pen & Paper',
-    GameType.wuerfel: 'Würfel',
-  };
 
   @override
   void initState() {
@@ -162,7 +150,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
           if (_winner != null) ...[
             const SizedBox(height: 12),
             Card(
-              color: scheme.secondary.withOpacity(0.25),
+              color: scheme.secondary.withValues(alpha: 0.25),
               child: ListTile(
                 title: Text('Heute: ${_winner!.name}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -232,10 +220,9 @@ class _RandomizerPageState extends State<RandomizerPage> {
   }
 
   Widget _filters() {
-    String durLabel =
+    final durLabel =
         _maxDuration >= 240 ? 'egal' : 'bis ${_maxDuration.round()} Min.';
-    String ageLabel =
-        _youngest == 0 ? 'egal' : '${_youngest.round()} Jahre';
+    final ageLabel = _youngest == 0 ? 'egal' : '${_youngest.round()} Jahre';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,12 +248,18 @@ class _RandomizerPageState extends State<RandomizerPage> {
         const SizedBox(height: 16),
         Text('Spieldauer: $durLabel'),
         Slider(
-          value: _maxDuration, min: 15, max: 240, divisions: 15,
+          value: _maxDuration,
+          min: 15,
+          max: 240,
+          divisions: 15,
           onChanged: (v) => setState(() => _maxDuration = v),
         ),
         Text('Jüngste Person: $ageLabel'),
         Slider(
-          value: _youngest, min: 0, max: 18, divisions: 18,
+          value: _youngest,
+          min: 0,
+          max: 18,
+          divisions: 18,
           onChanged: (v) => setState(() => _youngest = v),
         ),
         const SizedBox(height: 8),
@@ -276,7 +269,9 @@ class _RandomizerPageState extends State<RandomizerPage> {
           children: [
             for (final c in Complexity.values)
               FilterChip(
-                label: Text(_cxLabels[c]!),
+                avatar: Icon(Icons.circle, size: 12, color: c.color),
+                label: Text(c.label),
+                showCheckmark: false,
                 selected: _cx.contains(c),
                 onSelected: (on) =>
                     setState(() => on ? _cx.add(c) : _cx.remove(c)),
@@ -284,13 +279,13 @@ class _RandomizerPageState extends State<RandomizerPage> {
           ],
         ),
         const SizedBox(height: 12),
-        const Text('Spielart (leer = alle)'),
+        const Text('Tags (leer = alle)'),
         Wrap(
           spacing: 8,
           children: [
             for (final t in GameType.values)
               FilterChip(
-                label: Text(_typeLabels[t]!),
+                label: Text(t.label),
                 selected: _types.contains(t),
                 onSelected: (on) =>
                     setState(() => on ? _types.add(t) : _types.remove(t)),
@@ -342,7 +337,9 @@ class _ReelCard extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             hasImg
-                ? Image.file(img, fit: BoxFit.cover)
+                ? Container(
+                    color: const Color(0xFF2B1B10),
+                    child: Image.file(img, fit: BoxFit.contain))
                 : Container(
                     color: const Color(0xFF7A4B2A),
                     child: const Icon(Icons.casino,
@@ -357,7 +354,9 @@ class _ReelCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              left: 12, right: 12, bottom: 8,
+              left: 12,
+              right: 12,
+              bottom: 8,
               child: Text(
                 game.name,
                 maxLines: 1,
