@@ -5,6 +5,7 @@ import '../models/game.dart';
 import '../theme.dart';
 import 'game_form_page.dart';
 import 'randomizer_page.dart';
+import 'info_page.dart';
 
 class GameListPage extends StatefulWidget {
   const GameListPage({super.key});
@@ -74,6 +75,11 @@ class _GameListPageState extends State<GameListPage> {
   }
 
   Future<void> _menu(String v) async {
+    if (v == 'info') {
+      Navigator.push(
+          context, MaterialPageRoute(builder: (_) => const InfoPage()));
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (v == 'export') {
@@ -135,6 +141,7 @@ class _GameListPageState extends State<GameListPage> {
               PopupMenuItem(
                   value: 'export', child: Text('Exportieren / Teilen')),
               PopupMenuItem(value: 'import', child: Text('Importieren')),
+              PopupMenuItem(value: 'info', child: Text('Info & Datenschutz')),
             ],
           ),
         ],
@@ -168,9 +175,14 @@ class _GameListPageState extends State<GameListPage> {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 88),
-              itemCount: shown.length,
-              itemBuilder: (_, i) => _tile(shown[i]),
+              padding: EdgeInsets.zero,
+              itemCount: shown.length + 1,
+              itemBuilder: (_, i) => i < shown.length
+                  ? _tile(shown[i])
+                  : const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 96),
+                      child: Center(child: VersionText()),
+                    ),
             ),
     );
   }
