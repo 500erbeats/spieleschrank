@@ -39,6 +39,8 @@ class InfoPage extends StatelessWidget {
         flexibleSpace: const WoodBackground(),
       ),
       body: ListView(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(context).bottom),
         children: [
           const ListTile(
             leading: Icon(Icons.casino),

@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 
 enum Complexity { locker, familie, kenner, experte }
 
-// Neue Tags immer ans ENDE, die Position wird in der DB gespeichert
-enum GameType { karten, brett, penAndPaper, wuerfel, kooperation, reisespiel }
-
 extension ComplexityInfo on Complexity {
   String get label => const ['Locker', 'Familie', 'Kenner', 'Experte'][index];
   Color get color => const [
@@ -15,15 +12,19 @@ extension ComplexityInfo on Complexity {
       ][index];
 }
 
-extension GameTypeInfo on GameType {
-  String get label => const [
-        'Karten',
-        'Brett',
-        'Pen & Paper',
-        'Würfel',
-        'Kooperation',
-        'Reisespiel',
-      ][index];
+/// Ein frei editierbares Tag (Karten, Brett, Kooperation, ...)
+class Tag {
+  final int id;
+  final String name;
+  const Tag(this.id, this.name);
+}
+
+/// Eine gespielte Partie (Datum)
+class Play {
+  final int id;
+  final int gameId;
+  final DateTime date;
+  const Play(this.id, this.gameId, this.date);
 }
 
 class Game {
@@ -35,10 +36,13 @@ class Game {
   int durationMin;
   Complexity complexity;
   int minAge;
-  Set<GameType> types;
-  DateTime? lastPlayed;
+  Set<int> tags; // Tag-IDs
   bool favorite;
   String notes;
+
+  // aus den Partien abgeleitet, nicht in der Spiele-Tabelle gespeichert
+  DateTime? lastPlayed;
+  int playCount;
 
   Game({
     this.id,
@@ -49,11 +53,12 @@ class Game {
     this.durationMin = 30,
     this.complexity = Complexity.locker,
     this.minAge = 6,
-    Set<GameType>? types,
-    this.lastPlayed,
+    Set<int>? tags,
     this.favorite = false,
     this.notes = '',
-  }) : types = types ?? {GameType.brett};
+    this.lastPlayed,
+    this.playCount = 0,
+  }) : tags = tags ?? <int>{};
 
   Map<String, Object?> toMap() => {
         'id': id,
@@ -64,8 +69,7 @@ class Game {
         'durationMin': durationMin,
         'complexity': complexity.index,
         'minAge': minAge,
-        'types': types.map((t) => t.index).join(','),
-        'lastPlayed': lastPlayed?.millisecondsSinceEpoch,
+        'types': (tags.toList()..sort()).join(','),
         'favorite': favorite ? 1 : 0,
         'notes': notes,
       };
@@ -79,15 +83,16 @@ class Game {
         durationMin: m['durationMin'] as int,
         complexity: Complexity.values[m['complexity'] as int],
         minAge: m['minAge'] as int,
-        types: (m['types'] as String)
+        tags: ((m['types'] as String?) ?? '')
             .split(',')
-            .where((s) => s.isNotEmpty)
-            .map((s) => GameType.values[int.parse(s)])
+            .map(int.tryParse)
+            .whereType<int>()
             .toSet(),
-        lastPlayed: m['lastPlayed'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(m['lastPlayed'] as int),
         favorite: (m['favorite'] as int) == 1,
         notes: (m['notes'] as String?) ?? '',
+        lastPlayed: m['lp'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(m['lp'] as int),
+        playCount: (m['pc'] as int?) ?? 0,
       );
 }

@@ -6,7 +6,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/game.dart';
+import '../util.dart';
 import 'game_db.dart';
+import 'tag_store.dart';
 
 const _header = [
   'Name',
@@ -17,6 +19,7 @@ const _header = [
   'Alter',
   'Tags',
   'Zuletzt_gespielt',
+  'Gespielt_am',
   'Favorit',
   'Bild',
   'Notizen',
@@ -27,14 +30,16 @@ String _esc(String s) =>
         ? '"${s.replaceAll('"', '""')}"'
         : s;
 
-String _d(DateTime? d) => d == null
-    ? ''
-    : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
 // ---------------------------------------------------------------- Export
 
 Future<void> exportGames() async {
   final games = await GameDb.instance.all();
+  final plays = await GameDb.instance.allPlays();
+  final playsByGame = <int, List<DateTime>>{};
+  for (final pl in plays) {
+    playsByGame.putIfAbsent(pl.gameId, () => []).add(pl.date);
+  }
+
   final lines = <String>[_header.join(';')];
   final arch = Archive();
 
@@ -46,15 +51,20 @@ Future<void> exportGames() async {
       final bytes = await f.readAsBytes();
       arch.addFile(ArchiveFile('images/$img', bytes.length, bytes));
     }
+    final dates = (playsByGame[g.id] ?? [])..sort();
+    final tagNames = (g.tags.toList()..sort())
+        .map(TagStore.instance.nameOf)
+        .join(', ');
     final cells = [
       g.name,
-      '${g.minPlayers}',
-      '${g.maxPlayers}',
+      '${g.minPlayers.clamp(1, 12)}',
+      g.maxPlayers > 12 ? 'mehr als 12' : '${g.maxPlayers}',
       '${g.durationMin}',
       g.complexity.label.toLowerCase(),
       '${g.minAge}',
-      g.types.map((t) => t.label).join(', '),
-      _d(g.lastPlayed),
+      tagNames,
+      g.lastPlayed == null ? '' : isoDate(g.lastPlayed!),
+      dates.map(isoDate).join(', '),
       g.favorite ? 'ja' : 'nein',
       img,
       g.notes,
@@ -68,7 +78,7 @@ Future<void> exportGames() async {
 
   final zip = ZipEncoder().encode(arch) as List<int>;
   final dir = await getTemporaryDirectory();
-  final path = p.join(dir.path, 'spieleschrank_${_d(DateTime.now())}.zip');
+  final path = p.join(dir.path, 'spieleschrank_${isoDate(DateTime.now())}.zip');
   await File(path).writeAsBytes(zip);
 
   await SharePlus.instance.share(
@@ -135,6 +145,19 @@ DateTime? _parseDate(String s) {
   return null;
 }
 
+List<DateTime> _parseDates(String s) =>
+    s.split(RegExp(r'[,|\s]+')).map(_parseDate).whereType<DateTime>().toList();
+
+/// "mehr als 12", "12+" oder "> 12" werden zu 13, alles über 12 ebenfalls
+int? _parsePlayers(String s) {
+  final t = s.trim().toLowerCase();
+  if (t.isEmpty) return null;
+  if (t.contains('mehr') || t.contains('+') || t.contains('>')) return 13;
+  final n = int.tryParse(t);
+  if (n == null) return null;
+  return n > 12 ? 13 : n;
+}
+
 Complexity _parseCx(String s, Complexity def) {
   final t = s.trim().toLowerCase();
   if (t.isEmpty) return def;
@@ -158,21 +181,23 @@ Complexity _parseCx(String s, Complexity def) {
   return def;
 }
 
-Set<GameType> _parseTypes(String s, Set<GameType> def) {
-  final t = s.toLowerCase();
-  if (t.trim().isEmpty) return def;
-  final r = <GameType>{};
-  if (t.contains('karte')) r.add(GameType.karten);
-  if (t.contains('brett')) r.add(GameType.brett);
-  if (t.contains('pen') || t.contains('paper') || t.contains('rollen')) {
-    r.add(GameType.penAndPaper);
+String _legacyTag(String t) {
+  final l = t.toLowerCase();
+  if (l == 'pen and paper') return 'Pen & Paper';
+  if (l == 'wuerfel' || l == 'wurfel') return 'Würfel';
+  return t;
+}
+
+/// Wandelt "Karten, Brett, Neues Tag" in Tag-IDs um. Unbekannte Tags werden angelegt.
+Future<Set<int>> _resolveTags(String s) async {
+  final ids = <int>{};
+  for (final raw in s.split(RegExp(r'[,|]'))) {
+    final name = _legacyTag(raw.trim());
+    if (name.isEmpty) continue;
+    final id = await TagStore.instance.add(name);
+    if (id != null) ids.add(id);
   }
-  if (t.contains('würfel') || t.contains('wuerfel') || t.contains('wurfel')) {
-    r.add(GameType.wuerfel);
-  }
-  if (t.contains('koop')) r.add(GameType.kooperation);
-  if (t.contains('reise')) r.add(GameType.reisespiel);
-  return r.isEmpty ? def : r;
+  return ids;
 }
 
 /// Gibt null zurück, wenn der Dialog abgebrochen wurde.
@@ -241,8 +266,10 @@ Future<ImportResult?> importGames() async {
     }
     final old = existing[name.toLowerCase()];
 
-    var minP = int.tryParse(cell('spieler_von')) ?? old?.minPlayers ?? 2;
-    var maxP = int.tryParse(cell('spieler_bis')) ?? old?.maxPlayers ?? 4;
+    var minP = _parsePlayers(cell('spieler_von')) ?? old?.minPlayers ?? 2;
+    var maxP = _parsePlayers(cell('spieler_bis')) ?? old?.maxPlayers ?? 4;
+    if (minP > 12) minP = 12;
+    if (maxP > 13) maxP = 13; // 13 = mehr als 12
     if (maxP < minP) maxP = minP;
 
     // Foto aus dem ZIP übernehmen, wenn eines angegeben ist
@@ -257,6 +284,17 @@ Future<ImportResult?> importGames() async {
       imageName = newName;
     }
 
+    final tagCell = cell('tags').isNotEmpty ? cell('tags') : cell('spielart');
+    Set<int> tagIds;
+    if (tagCell.isNotEmpty) {
+      tagIds = await _resolveTags(tagCell);
+    } else if (old != null) {
+      tagIds = old.tags;
+    } else {
+      final brett = TagStore.instance.idByName('Brett');
+      tagIds = {if (brett != null) brett};
+    }
+
     final g = old ?? Game(name: name);
     g
       ..name = name
@@ -266,22 +304,30 @@ Future<ImportResult?> importGames() async {
       ..durationMin = int.tryParse(cell('dauer_min')) ?? g.durationMin
       ..complexity = _parseCx(cell('komplexitaet'), g.complexity)
       ..minAge = int.tryParse(cell('alter')) ?? g.minAge
-      ..types = _parseTypes(
-          cell('tags').isNotEmpty ? cell('tags') : cell('spielart'), g.types);
+      ..tags = tagIds;
 
     final note = cell('notizen');
     if (note.isNotEmpty) g.notes = note;
 
     if (old == null) {
-      // Neue Spiele: "zuletzt gespielt" und Favorit aus der Datei
-      g.lastPlayed = _parseDate(cell('zuletzt_gespielt'));
+      // Neue Spiele: Favorit und Partien aus der Datei
       final fav = cell('favorit').toLowerCase();
       g.favorite = fav == 'ja' || fav == '1' || fav == 'true' || fav == 'x';
+      final id = await GameDb.instance.save(g);
+      var dates = _parseDates(cell('gespielt_am'));
+      if (dates.isEmpty) {
+        final last = _parseDate(cell('zuletzt_gespielt'));
+        if (last != null) dates = [last];
+      }
+      for (final d in dates) {
+        await GameDb.instance.addPlay(id, d);
+      }
       res.added++;
     } else {
+      // Vorhandene Spiele: Stammdaten aktualisieren, Partien bleiben unberührt
+      await GameDb.instance.save(g);
       res.updated++;
     }
-    await GameDb.instance.save(g);
     existing[name.toLowerCase()] = g;
   }
   return res;

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../db/game_db.dart';
 import '../models/game.dart';
+import '../models/game_filter.dart';
 import '../theme.dart';
+import '../widgets/filter_panel.dart';
 
 class RandomizerPage extends StatefulWidget {
   const RandomizerPage({super.key});
@@ -15,27 +17,23 @@ class _RandomizerPageState extends State<RandomizerPage> {
   static const _itemExtent = 120.0;
   final _rnd = Random();
   final _ctrl = FixedExtentScrollController();
+  final _filter = GameFilter();
 
   List<Game> _all = [];
-
-  // Filter
-  int? _players; // null = egal, 8 = "8+"
-  double _maxDuration = 240; // 240 = egal
-  double _youngest = 0; // 0 = egal
-  final Set<Complexity> _cx = {};
-  final Set<GameType> _types = {};
-  bool _onlyFavs = false;
   bool _preferOld = true;
-
   bool _spinning = false;
   Game? _winner;
+  bool _marked = false;
 
   @override
   void initState() {
     super.initState();
-    GameDb.instance.all().then((g) {
-      if (mounted) setState(() => _all = g);
-    });
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final g = await GameDb.instance.all();
+    if (mounted) setState(() => _all = g);
   }
 
   @override
@@ -44,22 +42,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
     super.dispose();
   }
 
-  List<Game> get _candidates => _all.where((g) {
-        if (_players != null) {
-          final ok = _players == 8
-              ? g.maxPlayers >= 8
-              : g.minPlayers <= _players! && _players! <= g.maxPlayers;
-          if (!ok) return false;
-        }
-        if (_maxDuration < 240 && g.durationMin > _maxDuration) return false;
-        if (_youngest > 0 && g.minAge > _youngest) return false;
-        if (_cx.isNotEmpty && !_cx.contains(g.complexity)) return false;
-        if (_types.isNotEmpty && g.types.intersection(_types).isEmpty) {
-          return false;
-        }
-        if (_onlyFavs && !g.favorite) return false;
-        return true;
-      }).toList();
+  List<Game> get _candidates => _all.where(_filter.matches).toList();
 
   /// Zufallswahl, auf Wunsch mit Bonus für lange nicht gespielte Spiele
   int _pickIndex(List<Game> list) {
@@ -84,6 +67,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
     setState(() {
       _spinning = true;
       _winner = null;
+      _marked = false;
     });
     final n = list.length;
     final target = _pickIndex(list);
@@ -108,12 +92,13 @@ class _RandomizerPageState extends State<RandomizerPage> {
 
   Future<void> _markPlayed() async {
     final g = _winner;
-    if (g == null) return;
-    g.lastPlayed = DateTime.now();
-    await GameDb.instance.save(g);
+    if (g == null || _marked) return;
+    await GameDb.instance.addPlay(g.id!, DateTime.now());
+    await _reload();
     if (!mounted) return;
+    setState(() => _marked = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('„${g.name}“ als heute gespielt markiert')),
+      SnackBar(content: Text('„${g.name}“ als heute gespielt eingetragen')),
     );
   }
 
@@ -128,7 +113,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
         flexibleSpace: const WoodBackground(),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: pagePadding(context, extraBottom: 32),
         children: [
           _reel(list, scheme),
           const SizedBox(height: 12),
@@ -156,16 +141,21 @@ class _RandomizerPageState extends State<RandomizerPage> {
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: const Text('Gespielt? Dann gleich abhaken.'),
                 trailing: FilledButton.tonal(
-                  onPressed: _markPlayed,
-                  child: const Text('Gespielt'),
+                  onPressed: _marked ? null : _markPlayed,
+                  child: Text(_marked ? 'Eingetragen' : 'Gespielt'),
                 ),
               ),
             ),
           ],
           const SizedBox(height: 20),
-          Text('Filter', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          _filters(),
+          // "Zurücksetzen" sitzt im Panel ganz oben, nicht mehr am unteren Rand
+          FilterPanel(filter: _filter, onChanged: () => setState(() {})),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Lange nicht gespielte bevorzugen'),
+            value: _preferOld,
+            onChanged: (v) => setState(() => _preferOld = v),
+          ),
         ],
       ),
     );
@@ -216,107 +206,6 @@ class _RandomizerPageState extends State<RandomizerPage> {
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _filters() {
-    final durLabel =
-        _maxDuration >= 240 ? 'egal' : 'bis ${_maxDuration.round()} Min.';
-    final ageLabel = _youngest == 0 ? 'egal' : '${_youngest.round()} Jahre';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Wie viele Spieler?'),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Egal'),
-              selected: _players == null,
-              onSelected: (_) => setState(() => _players = null),
-            ),
-            for (var n = 1; n <= 8; n++)
-              ChoiceChip(
-                label: Text(n == 8 ? '8+' : '$n'),
-                selected: _players == n,
-                onSelected: (_) => setState(() => _players = n),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('Spieldauer: $durLabel'),
-        Slider(
-          value: _maxDuration,
-          min: 15,
-          max: 240,
-          divisions: 15,
-          onChanged: (v) => setState(() => _maxDuration = v),
-        ),
-        Text('Jüngste Person: $ageLabel'),
-        Slider(
-          value: _youngest,
-          min: 0,
-          max: 18,
-          divisions: 18,
-          onChanged: (v) => setState(() => _youngest = v),
-        ),
-        const SizedBox(height: 8),
-        const Text('Komplexität (leer = alle)'),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final c in Complexity.values)
-              FilterChip(
-                avatar: Icon(Icons.circle, size: 12, color: c.color),
-                label: Text(c.label),
-                showCheckmark: false,
-                selected: _cx.contains(c),
-                onSelected: (on) =>
-                    setState(() => on ? _cx.add(c) : _cx.remove(c)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const Text('Tags (leer = alle)'),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final t in GameType.values)
-              FilterChip(
-                label: Text(t.label),
-                selected: _types.contains(t),
-                onSelected: (on) =>
-                    setState(() => on ? _types.add(t) : _types.remove(t)),
-              ),
-          ],
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Nur Favoriten'),
-          value: _onlyFavs,
-          onChanged: (v) => setState(() => _onlyFavs = v),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Lange nicht gespielte bevorzugen'),
-          value: _preferOld,
-          onChanged: (v) => setState(() => _preferOld = v),
-        ),
-        TextButton.icon(
-          onPressed: () => setState(() {
-            _players = null;
-            _maxDuration = 240;
-            _youngest = 0;
-            _cx.clear();
-            _types.clear();
-            _onlyFavs = false;
-          }),
-          icon: const Icon(Icons.restart_alt),
-          label: const Text('Filter zurücksetzen'),
-        ),
-      ],
     );
   }
 }

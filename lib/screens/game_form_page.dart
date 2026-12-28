@@ -3,7 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import '../db/game_db.dart';
+import '../db/tag_store.dart';
 import '../models/game.dart';
+import '../theme.dart';
+import '../util.dart';
+import '../widgets/dialogs.dart';
+import '../widgets/number_stepper.dart';
+import 'tags_page.dart';
 
 class GameFormPage extends StatefulWidget {
   final Game? game;
@@ -16,11 +22,14 @@ class _GameFormPageState extends State<GameFormPage> {
   late final TextEditingController _name;
   late final TextEditingController _notes;
   String? _image;
-  late RangeValues _players;
+  late int _minP;
+  late int _maxP;
   late double _duration;
   late Complexity _complexity;
   late double _age;
-  late Set<GameType> _types;
+  late Set<int> _tags;
+  List<Play> _plays = [];
+  bool _allPlays = false;
 
   static const _helpTexts = [
     (
@@ -49,13 +58,15 @@ class _GameFormPageState extends State<GameFormPage> {
     _notes = TextEditingController(text: g?.notes ?? '');
     _image = g?.imagePath;
     // clamp: Werte aus einem CSV-Import können außerhalb der Regler liegen
-    final lo = (g?.minPlayers ?? 2).clamp(1, 12);
-    final hi = (g?.maxPlayers ?? 4).clamp(1, 12);
-    _players = RangeValues(lo.toDouble(), (hi < lo ? lo : hi).toDouble());
+    _minP = (g?.minPlayers ?? 2).clamp(1, 12).toInt();
+    _maxP = (g?.maxPlayers ?? 4).clamp(1, 13).toInt(); // 13 = mehr als 12
+    if (_maxP < _minP) _maxP = _minP;
     _duration = (g?.durationMin ?? 30).clamp(5, 240).toDouble();
     _complexity = g?.complexity ?? Complexity.locker;
     _age = (g?.minAge ?? 6).clamp(3, 18).toDouble();
-    _types = {...(g?.types ?? {GameType.brett})};
+    final brett = TagStore.instance.idByName('Brett');
+    _tags = {...(g?.tags ?? <int>{if (brett != null) brett})};
+    if (g?.id != null) _loadPlays();
   }
 
   @override
@@ -63,6 +74,11 @@ class _GameFormPageState extends State<GameFormPage> {
     _name.dispose();
     _notes.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadPlays() async {
+    final pl = await GameDb.instance.playsFor(widget.game!.id!);
+    if (mounted) setState(() => _plays = pl);
   }
 
   Future<void> _pick(ImageSource src) async {
@@ -148,6 +164,39 @@ class _GameFormPageState extends State<GameFormPage> {
         ),
       );
 
+  Future<void> _newTag() async {
+    final name = await promptText(context, title: 'Neues Tag', label: 'Name');
+    if (name == null || name.trim().isEmpty) return;
+    final id = await TagStore.instance.add(name);
+    if (id != null && mounted) setState(() => _tags.add(id));
+  }
+
+  Future<void> _addPlay() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(2000),
+      lastDate: now,
+      helpText: 'Gespielt am',
+    );
+    if (picked == null) return;
+    await GameDb.instance.addPlay(widget.game!.id!, picked);
+    _loadPlays();
+  }
+
+  Future<void> _removePlay(Play pl) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Partie löschen?',
+      text: 'Die Partie vom ${fmtDate(pl.date)} wird entfernt.',
+      ok: 'Löschen',
+    );
+    if (!ok) return;
+    await GameDb.instance.deletePlay(pl.id);
+    _loadPlays();
+  }
+
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) return;
@@ -155,12 +204,12 @@ class _GameFormPageState extends State<GameFormPage> {
     g
       ..name = name
       ..imagePath = _image
-      ..minPlayers = _players.start.round()
-      ..maxPlayers = _players.end.round()
+      ..minPlayers = _minP
+      ..maxPlayers = _maxP
       ..durationMin = _duration.round()
       ..complexity = _complexity
       ..minAge = _age.round()
-      ..types = _types
+      ..tags = _tags
       ..notes = _notes.text.trim();
     await GameDb.instance.save(g);
     if (mounted) Navigator.pop(context, true);
@@ -168,31 +217,21 @@ class _GameFormPageState extends State<GameFormPage> {
 
   Future<void> _delete() async {
     final g = widget.game!;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Spiel löschen?'),
-        content: Text('„${g.name}“ wird aus dem Spieleschrank entfernt.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Löschen'),
-          ),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'Spiel löschen?',
+      text: '„${g.name}“ wird aus dem Spieleschrank entfernt.',
+      ok: 'Löschen',
     );
-    if (ok != true) return;
-    await GameDb.instance.delete(g.id!);
-    if (mounted) Navigator.pop(context, g); // Liste zeigt dann "Rückgängig"
+    if (!ok) return;
+    final dates = await GameDb.instance.delete(g.id!);
+    if (mounted) Navigator.pop(context, DeletedGame(g, dates));
   }
 
   @override
   Widget build(BuildContext context) {
     final img = imageFile(_image);
+    final shownPlays = _allPlays ? _plays : _plays.take(5).toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.game == null ? 'Neues Spiel' : 'Spiel bearbeiten'),
@@ -207,7 +246,7 @@ class _GameFormPageState extends State<GameFormPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: pagePadding(context),
         children: [
           GestureDetector(
             onTap: _photoSheet,
@@ -229,15 +268,29 @@ class _GameFormPageState extends State<GameFormPage> {
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(labelText: 'Name'),
           ),
-          const SizedBox(height: 16),
-          Text('Spieler: ${_players.start.round()} – ${_players.end.round()}'),
-          RangeSlider(
-            values: _players,
+          const SizedBox(height: 12),
+          NumberStepper(
+            label: 'Spieler von',
+            value: _minP,
             min: 1,
             max: 12,
-            divisions: 11,
-            onChanged: (v) => setState(() => _players = v),
+            onChanged: (v) => setState(() {
+              _minP = v;
+              if (_maxP < v) _maxP = v;
+            }),
           ),
+          NumberStepper(
+            label: 'Spieler bis',
+            value: _maxP,
+            min: 1,
+            max: 13,
+            format: playerCountLabel,
+            onChanged: (v) => setState(() {
+              _maxP = v;
+              if (_minP > v) _minP = v;
+            }),
+          ),
+          const SizedBox(height: 8),
           Text('Spieldauer: ${_duration.round()} Min.'),
           Slider(
             value: _duration,
@@ -289,20 +342,41 @@ class _GameFormPageState extends State<GameFormPage> {
             onSelectionChanged: (s) => setState(() => _complexity = s.first),
           ),
           const SizedBox(height: 16),
-          const Text('Tags'),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
-              for (final t in GameType.values)
-                FilterChip(
-                  label: Text(t.label),
-                  selected: _types.contains(t),
-                  onSelected: (on) => setState(() {
-                    on ? _types.add(t) : _types.remove(t);
-                  }),
-                ),
+              const Expanded(child: Text('Tags')),
+              TextButton(
+                onPressed: () async {
+                  await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const TagsPage()));
+                  // gelöschte Tags aus der Auswahl nehmen
+                  final valid = TagStore.instance.tags.map((t) => t.id).toSet();
+                  if (mounted) setState(() => _tags.retainAll(valid));
+                },
+                child: const Text('Tags verwalten'),
+              ),
             ],
+          ),
+          ListenableBuilder(
+            listenable: TagStore.instance,
+            builder: (context, _) => Wrap(
+              spacing: 8,
+              children: [
+                for (final t in TagStore.instance.tags)
+                  FilterChip(
+                    label: Text(t.name),
+                    selected: _tags.contains(t.id),
+                    onSelected: (on) => setState(() {
+                      on ? _tags.add(t.id) : _tags.remove(t.id);
+                    }),
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 18),
+                  label: const Text('Neu'),
+                  onPressed: _newTag,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -315,7 +389,43 @@ class _GameFormPageState extends State<GameFormPage> {
               alignLabelWithHint: true,
             ),
           ),
-          const SizedBox(height: 24),
+          if (widget.game != null) ...[
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Gespielt: ${_plays.length}×',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                ),
+                TextButton.icon(
+                  onPressed: _addPlay,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Partie eintragen'),
+                ),
+              ],
+            ),
+            for (final pl in shownPlays)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event),
+                title: Text(fmtDate(pl.date)),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Partie löschen',
+                  onPressed: () => _removePlay(pl),
+                ),
+              ),
+            if (_plays.length > 5)
+              TextButton(
+                onPressed: () => setState(() => _allPlays = !_allPlays),
+                child: Text(
+                    _allPlays ? 'Weniger anzeigen' : 'Alle ${_plays.length} anzeigen'),
+              ),
+          ],
         ],
       ),
     );

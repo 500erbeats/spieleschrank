@@ -32,6 +32,12 @@ ThemeData buildTheme(Brightness b) {
   );
 }
 
+/// Seitenabstand, der unten die Android-Navigationsleiste / den iPhone-Home-Balken
+/// berücksichtigt, damit nichts darunter verschwindet.
+EdgeInsets pagePadding(BuildContext context, {double extraBottom = 24}) =>
+    EdgeInsets.fromLTRB(
+        16, 16, 16, extraBottom + MediaQuery.viewPaddingOf(context).bottom);
+
 /// Gemalte Holzmaserung, z. B. als AppBar-Hintergrund
 class WoodBackground extends StatelessWidget {
   const WoodBackground({super.key});
