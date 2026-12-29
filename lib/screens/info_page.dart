@@ -3,8 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 
-/// Hier deine Datenschutz-URL eintragen
-const privacyUrl = 'https://DEINE-DATENSCHUTZ-URL';
+const privacyUrl = 'https://doubletabstudio.github.io/spieleschrank-legal/privacy.html';
 
 /// Dezenter grauer Versionstext (leicht dunkler als der Hintergrund)
 class VersionText extends StatelessWidget {
