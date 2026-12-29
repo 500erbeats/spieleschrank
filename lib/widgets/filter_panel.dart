@@ -32,6 +32,8 @@ class _FilterPanelState extends State<FilterPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final playersLabelText =
+        f.players == null ? 'egal' : playerCountLabel(f.players!);
     final durLabel =
         f.maxDuration >= 240 ? 'egal' : 'bis ${f.maxDuration.round()} Min.';
     final ageLabel = f.youngest == 0 ? 'egal' : '${f.youngest.round()} Jahre';
@@ -52,26 +54,18 @@ class _FilterPanelState extends State<FilterPanel> {
             ),
           ],
         ),
-        Row(
-          children: [
-            Expanded(
-                child: Text(
-                    'Spieleranzahl: ${f.players == null ? 'egal' : playerCountLabel(f.players!)}')),
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: f.players == null
-                  ? null
-                  : () => _change(() {
-                        f.players = f.players! > 1 ? f.players! - 1 : null;
-                      }),
-            ),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: (f.players ?? 0) >= 13
-                  ? null
-                  : () => _change(() => f.players = (f.players ?? 0) + 1),
-            ),
-          ],
+        // 0 = egal, 1..12, 13 = mehr als 12
+        Text('Spieleranzahl: $playersLabelText'),
+        Slider(
+          value: (f.players ?? 0).toDouble(),
+          min: 0,
+          max: 13,
+          divisions: 13,
+          label: playersLabelText,
+          onChanged: (v) => _change(() {
+            final n = v.round();
+            f.players = n == 0 ? null : n;
+          }),
         ),
         Text('Spieldauer: $durLabel'),
         Slider(
@@ -81,13 +75,15 @@ class _FilterPanelState extends State<FilterPanel> {
           divisions: 15,
           onChanged: (v) => _change(() => f.maxDuration = v),
         ),
+        // Wie im Spielformular 3–18; ganz links = egal
         Text('Jüngste Person: $ageLabel'),
         Slider(
-          value: f.youngest,
-          min: 0,
+          value: f.youngest == 0 ? 2 : f.youngest,
+          min: 2,
           max: 18,
-          divisions: 18,
-          onChanged: (v) => _change(() => f.youngest = v),
+          divisions: 16,
+          label: ageLabel,
+          onChanged: (v) => _change(() => f.youngest = v < 3 ? 0 : v),
         ),
         const SizedBox(height: 8),
         const Text('Komplexität (leer = alle)'),

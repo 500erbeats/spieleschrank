@@ -20,6 +20,7 @@ class _StatsPageState extends State<StatsPage> {
   String _preset = 'month'; // month | year | all | custom
   DateTimeRange? _custom;
   bool _notPlayed = false;
+  bool _sortByName = false;
   bool _loading = true;
 
   @override
@@ -114,16 +115,33 @@ class _StatsPageState extends State<StatsPage> {
     final byGame = _playsByGame(_preset);
     final filtered = _games.where(_filter.matches).toList();
     final List<Game> rows;
+    int byName(Game a, Game b) =>
+        a.name.toLowerCase().compareTo(b.name.toLowerCase());
     if (_notPlayed) {
       rows = filtered.where((g) => !byGame.containsKey(g.id)).toList();
-    } else {
-      rows = filtered.where((g) => byGame.containsKey(g.id)).toList()
-        ..sort((a, b) {
-          final c = byGame[b.id]!.length.compareTo(byGame[a.id]!.length);
-          return c != 0
-              ? c
-              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      if (_sortByName) {
+        rows.sort(byName);
+      } else {
+        // am längsten her zuerst, nie gespielte ganz vorn
+        rows.sort((a, b) {
+          final da = a.lastPlayed, db = b.lastPlayed;
+          if (da == null && db == null) return byName(a, b);
+          if (da == null) return -1;
+          if (db == null) return 1;
+          final c = da.compareTo(db);
+          return c != 0 ? c : byName(a, b);
         });
+      }
+    } else {
+      rows = filtered.where((g) => byGame.containsKey(g.id)).toList();
+      if (_sortByName) {
+        rows.sort(byName);
+      } else {
+        rows.sort((a, b) {
+          final c = byGame[b.id]!.length.compareTo(byGame[a.id]!.length);
+          return c != 0 ? c : byName(a, b);
+        });
+      }
     }
     final total = byGame.values.fold(0, (a, l) => a + l.length);
 
@@ -175,6 +193,24 @@ class _StatsPageState extends State<StatsPage> {
                   selected: {_notPlayed},
                   onSelectionChanged: (s) =>
                       setState(() => _notPlayed = s.first),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Sortieren:'),
+                    const SizedBox(width: 12),
+                    ChoiceChip(
+                      label: Text(_notPlayed ? 'Am längsten her' : 'Anzahl'),
+                      selected: !_sortByName,
+                      onSelected: (_) => setState(() => _sortByName = false),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('Name'),
+                      selected: _sortByName,
+                      onSelected: (_) => setState(() => _sortByName = true),
+                    ),
+                  ],
                 ),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,

@@ -22,7 +22,7 @@ class _RandomizerPageState extends State<RandomizerPage> {
   List<Game> _all = [];
   bool _preferOld = true;
   bool _spinning = false;
-  Game? _winner;
+  Game? _selected; // das Spiel in der Mitte, auf das sich "Gespielt" bezieht
   bool _marked = false;
 
   @override
@@ -61,12 +61,20 @@ class _RandomizerPageState extends State<RandomizerPage> {
     return list.length - 1;
   }
 
+  void _select(Game g) {
+    if (_selected?.id == g.id) return;
+    setState(() {
+      _selected = g;
+      _marked = false;
+    });
+  }
+
   Future<void> _spin() async {
     final list = _candidates;
     if (list.isEmpty || _spinning) return;
     setState(() {
       _spinning = true;
-      _winner = null;
+      _selected = null;
       _marked = false;
     });
     final n = list.length;
@@ -85,13 +93,30 @@ class _RandomizerPageState extends State<RandomizerPage> {
     if (mounted) {
       setState(() {
         _spinning = false;
-        _winner = list[target];
+        _selected = list[target];
       });
     }
   }
 
+  /// Tippt man ein sichtbares Spiel im Rad an, rückt es in die Mitte und ist ausgewählt
+  void _centerOn(int i, List<Game> list) {
+    if (_spinning || !_ctrl.hasClients) return;
+    final n = list.length;
+    final current = _ctrl.selectedItem;
+    final base = current - (current % n);
+    var best = base + i;
+    for (final c in [base + i - n, base + i + n]) {
+      if ((c - current).abs() < (best - current).abs()) best = c;
+    }
+    _select(list[i]);
+    if (best != current) {
+      _ctrl.animateToItem(best,
+          duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    }
+  }
+
   Future<void> _markPlayed() async {
-    final g = _winner;
+    final g = _selected;
     if (g == null || _marked) return;
     await GameDb.instance.addPlay(g.id!, DateTime.now());
     await _reload();
@@ -132,23 +157,33 @@ class _RandomizerPageState extends State<RandomizerPage> {
               ),
             ),
           ),
-          if (_winner != null) ...[
+          if (_selected != null) ...[
             const SizedBox(height: 12),
             Card(
               color: scheme.secondary.withValues(alpha: 0.25),
               child: ListTile(
-                title: Text('Heute: ${_winner!.name}',
+                title: Text(_selected!.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Gespielt? Dann gleich abhaken.'),
+                subtitle: const Text('Ausgewählt – gespielt? Dann gleich abhaken.'),
                 trailing: FilledButton.tonal(
                   onPressed: _marked ? null : _markPlayed,
                   child: Text(_marked ? 'Eingetragen' : 'Gespielt'),
                 ),
               ),
             ),
-          ],
+          ] else if (list.isNotEmpty && !_spinning)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Tipp: Ein Spiel im Rad antippen oder das Rad wischen, um es auszuwählen.',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ),
           const SizedBox(height: 20),
-          // "Zurücksetzen" sitzt im Panel ganz oben, nicht mehr am unteren Rand
+          // "Zurücksetzen" sitzt im Panel ganz oben
           FilterPanel(filter: _filter, onChanged: () => setState(() {})),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -182,15 +217,24 @@ class _RandomizerPageState extends State<RandomizerPage> {
                   itemExtent: _itemExtent,
                   diameterRatio: 2.4,
                   perspective: 0.003,
-                  physics: const NeverScrollableScrollPhysics(),
-                  onSelectedItemChanged: (_) {
-                    if (_spinning) HapticFeedback.selectionClick();
+                  physics: _spinning
+                      ? const NeverScrollableScrollPhysics()
+                      : const FixedExtentScrollPhysics(),
+                  onSelectedItemChanged: (i) {
+                    HapticFeedback.selectionClick();
+                    if (!_spinning) _select(list[i % list.length]);
                   },
                   childDelegate: ListWheelChildLoopingListDelegate(
-                    children: [for (final g in list) _ReelCard(game: g)],
+                    children: [
+                      for (var i = 0; i < list.length; i++)
+                        _ReelCard(
+                          game: list[i],
+                          onTap: () => _centerOn(i, list),
+                        ),
+                    ],
                   ),
                 ),
-                // Gewinner-Rahmen in der Mitte
+                // Rahmen um das mittlere (ausgewählte) Spiel
                 IgnorePointer(
                   child: Center(
                     child: Container(
@@ -212,51 +256,56 @@ class _RandomizerPageState extends State<RandomizerPage> {
 
 class _ReelCard extends StatelessWidget {
   final Game game;
-  const _ReelCard({required this.game});
+  final VoidCallback onTap;
+  const _ReelCard({required this.game, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final img = imageFile(game.imagePath);
     final hasImg = img != null && img.existsSync();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            hasImg
-                ? Container(
-                    color: const Color(0xFF2B1B10),
-                    child: Image.file(img, fit: BoxFit.contain))
-                : Container(
-                    color: const Color(0xFF7A4B2A),
-                    child: const Icon(Icons.casino,
-                        size: 40, color: Colors.white54)),
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black87],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              hasImg
+                  ? Container(
+                      color: const Color(0xFF2B1B10),
+                      child: Image.file(img, fit: BoxFit.contain))
+                  : Container(
+                      color: const Color(0xFF7A4B2A),
+                      child: const Icon(Icons.casino,
+                          size: 40, color: Colors.white54)),
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black87],
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 8,
-              child: Text(
-                game.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 8,
+                child: Text(
+                  game.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

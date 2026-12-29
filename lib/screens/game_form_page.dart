@@ -8,7 +8,6 @@ import '../models/game.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets/dialogs.dart';
-import '../widgets/number_stepper.dart';
 import 'tags_page.dart';
 
 class GameFormPage extends StatefulWidget {
@@ -269,25 +268,17 @@ class _GameFormPageState extends State<GameFormPage> {
             decoration: const InputDecoration(labelText: 'Name'),
           ),
           const SizedBox(height: 12),
-          NumberStepper(
-            label: 'Spieler von',
-            value: _minP,
+          Text('Spieler: ${playersLabel(_minP, _maxP)}'),
+          RangeSlider(
+            values: RangeValues(_minP.toDouble(), _maxP.toDouble()),
             min: 1,
-            max: 12,
+            max: 13, // 13 = "mehr als 12"
+            divisions: 12,
+            labels: RangeLabels(
+                playerCountLabel(_minP), playerCountLabel(_maxP)),
             onChanged: (v) => setState(() {
-              _minP = v;
-              if (_maxP < v) _maxP = v;
-            }),
-          ),
-          NumberStepper(
-            label: 'Spieler bis',
-            value: _maxP,
-            min: 1,
-            max: 13,
-            format: playerCountLabel,
-            onChanged: (v) => setState(() {
-              _maxP = v;
-              if (_minP > v) _minP = v;
+              _minP = v.start.round().clamp(1, 12).toInt();
+              _maxP = v.end.round().clamp(_minP, 13).toInt();
             }),
           ),
           const SizedBox(height: 8),

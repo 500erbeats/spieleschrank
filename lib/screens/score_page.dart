@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../db/score_store.dart';
 import '../theme.dart';
 import '../widgets/dialogs.dart';
@@ -11,6 +12,7 @@ class ScorePage extends StatefulWidget {
 
 class _ScorePageState extends State<ScorePage> {
   Scoreboard? _b;
+  final List<TextEditingController> _inputs = [];
 
   @override
   void initState() {
@@ -20,9 +22,38 @@ class _ScorePageState extends State<ScorePage> {
     });
   }
 
+  @override
+  void dispose() {
+    for (final c in _inputs) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  TextEditingController _input(int i) {
+    while (_inputs.length <= i) {
+      _inputs.add(TextEditingController());
+    }
+    return _inputs[i];
+  }
+
   void _changed(VoidCallback fn) {
     setState(fn);
     _b!.save();
+  }
+
+  /// Rechnet die eingegebene Zahl auf den Punktestand (sign = +1 oder -1)
+  void _apply(int i, int sign) {
+    final n = int.tryParse(_input(i).text.trim());
+    if (n == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Erst Punkte eingeben')),
+      );
+      return;
+    }
+    _input(i).clear();
+    FocusScope.of(context).unfocus();
+    _changed(() => _b!.scores[i] += sign * n);
   }
 
   Future<void> _addPlayer() async {
@@ -47,7 +78,7 @@ class _ScorePageState extends State<ScorePage> {
       context,
       title: _b!.names[i],
       initial: '${_b!.scores[i]}',
-      label: 'Punkte',
+      label: 'Punktestand direkt setzen',
       keyboard: const TextInputType.numberWithOptions(signed: true),
     );
     final n = int.tryParse((s ?? '').trim());
@@ -62,6 +93,7 @@ class _ScorePageState extends State<ScorePage> {
       ok: 'Entfernen',
     );
     if (!ok) return;
+    if (i < _inputs.length) _inputs.removeAt(i).dispose();
     _changed(() {
       _b!.names.removeAt(i);
       _b!.scores.removeAt(i);
@@ -91,6 +123,10 @@ class _ScorePageState extends State<ScorePage> {
       ok: 'Löschen',
     );
     if (!ok) return;
+    for (final c in _inputs) {
+      c.dispose();
+    }
+    _inputs.clear();
     _changed(() {
       _b!.names.clear();
       _b!.scores.clear();
@@ -109,8 +145,10 @@ class _ScorePageState extends State<ScorePage> {
             PopupMenuButton<String>(
               onSelected: (v) => v == 'reset' ? _resetScores() : _clearAll(),
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'reset', child: Text('Punkte zurücksetzen')),
-                PopupMenuItem(value: 'clear', child: Text('Alle Spieler entfernen')),
+                PopupMenuItem(
+                    value: 'reset', child: Text('Punkte zurücksetzen')),
+                PopupMenuItem(
+                    value: 'clear', child: Text('Alle Spieler entfernen')),
               ],
             ),
         ],
@@ -134,24 +172,6 @@ class _ScorePageState extends State<ScorePage> {
     return ListView(
       padding: pagePadding(context, extraBottom: 96),
       children: [
-        Row(
-          children: [
-            const Text('Schritt:'),
-            const SizedBox(width: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final s in const [1, 2, 5, 10])
-                  ChoiceChip(
-                    label: Text('$s'),
-                    selected: b.step == s,
-                    onSelected: (_) => _changed(() => b.step = s),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         if (b.names.isEmpty)
           const Padding(
             padding: EdgeInsets.all(32),
@@ -165,58 +185,97 @@ class _ScorePageState extends State<ScorePage> {
         for (var i = 0; i < b.names.length; i++)
           Card(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 28,
-                    child: (maxScore > 0 && b.scores[i] == maxScore)
-                        ? const Icon(Icons.emoji_events, color: Colors.amber)
-                        : null,
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _rename(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          b.names[i],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        child: (maxScore > 0 && b.scores[i] == maxScore)
+                            ? const Icon(Icons.emoji_events,
+                                color: Colors.amber)
+                            : null,
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => _rename(i),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Text(
+                              b.names[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      PopupMenuButton<String>(
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'rename':
+                              _rename(i);
+                            case 'set':
+                              _setScore(i);
+                            case 'remove':
+                              _remove(i);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                              value: 'rename', child: Text('Umbenennen')),
+                          PopupMenuItem(
+                              value: 'set',
+                              child: Text('Punktestand direkt setzen')),
+                          PopupMenuItem(
+                              value: 'remove', child: Text('Entfernen')),
+                        ],
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () => _changed(() => b.scores[i] -= b.step),
-                  ),
-                  InkWell(
-                    onTap: () => _setScore(i),
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox(
-                      width: 64,
-                      child: Center(
+                  Row(
+                    children: [
+                      // aktueller Punktestand
+                      Expanded(
                         child: Text(
                           '${b.scores[i]}',
                           style: Theme.of(context)
                               .textTheme
-                              .headlineSmall
+                              .displaySmall
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add_circle_outline),
-                    onPressed: () => _changed(() => b.scores[i] += b.step),
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (v) => v == 'rename' ? _rename(i) : _remove(i),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
-                      PopupMenuItem(value: 'remove', child: Text('Entfernen')),
+                      // Eingabe: X Punkte, dann plus oder minus
+                      SizedBox(
+                        width: 96,
+                        child: TextField(
+                          controller: _input(i),
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          textAlign: TextAlign.center,
+                          decoration: const InputDecoration(
+                            hintText: 'Punkte',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                          onSubmitted: (_) => _apply(i, 1),
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.remove),
+                        tooltip: 'abziehen',
+                        onPressed: () => _apply(i, -1),
+                      ),
+                      IconButton.filled(
+                        icon: const Icon(Icons.add),
+                        tooltip: 'addieren',
+                        onPressed: () => _apply(i, 1),
+                      ),
+                      const SizedBox(width: 4),
                     ],
                   ),
                 ],
@@ -227,7 +286,7 @@ class _ScorePageState extends State<ScorePage> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Tipp: Auf die Punktzahl tippen, um sie direkt einzugeben.',
+              'Punkte eintippen und mit + oder − verrechnen. Auf den Namen tippen zum Umbenennen.',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),

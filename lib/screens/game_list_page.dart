@@ -6,6 +6,7 @@ import '../models/game_filter.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets/filter_panel.dart';
+import 'clock_page.dart';
 import 'dice_page.dart';
 import 'game_form_page.dart';
 import 'info_page.dart';
@@ -13,7 +14,6 @@ import 'randomizer_page.dart';
 import 'score_page.dart';
 import 'stats_page.dart';
 import 'tags_page.dart';
-import 'timer_page.dart';
 
 class GameListPage extends StatefulWidget {
   const GameListPage({super.key});
@@ -110,8 +110,8 @@ class _GameListPageState extends State<GameListPage> {
         return _push(const StatsPage());
       case 'score':
         return _push(const ScorePage());
-      case 'timer':
-        return _push(const TimerPage());
+      case 'clock':
+        return _push(const ClockPage());
       case 'dice':
         return _push(const DicePage());
       case 'tags':
@@ -216,7 +216,8 @@ class _GameListPageState extends State<GameListPage> {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'stats', child: Text('Statistik')),
               PopupMenuItem(value: 'score', child: Text('Spieleblock')),
-              PopupMenuItem(value: 'timer', child: Text('Timer')),
+              PopupMenuItem(
+                  value: 'clock', child: Text('Uhr (Timer & Stoppuhr)')),
               PopupMenuItem(value: 'dice', child: Text('Würfel')),
               PopupMenuDivider(),
               PopupMenuItem(value: 'tags', child: Text('Tags verwalten')),
