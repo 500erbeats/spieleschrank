@@ -5,7 +5,9 @@ class GameFilter {
   double maxDuration = 240; // 240 = egal
   double youngest = 0; // 0 = egal
   final Set<Complexity> complexities = {};
+  final Set<Complexity> excludedComplexities = {};
   final Set<int> tagIds = {};
+  final Set<int> excludedTagIds = {};
   bool onlyFavs = false;
   bool onlyNeverPlayed = false;
 
@@ -14,7 +16,9 @@ class GameFilter {
       maxDuration < 240 ||
       youngest > 0 ||
       complexities.isNotEmpty ||
+      excludedComplexities.isNotEmpty ||
       tagIds.isNotEmpty ||
+      excludedTagIds.isNotEmpty ||
       onlyFavs ||
       onlyNeverPlayed;
 
@@ -23,7 +27,9 @@ class GameFilter {
     maxDuration = 240;
     youngest = 0;
     complexities.clear();
+    excludedComplexities.clear();
     tagIds.clear();
+    excludedTagIds.clear();
     onlyFavs = false;
     onlyNeverPlayed = false;
   }
@@ -42,7 +48,9 @@ class GameFilter {
     if (complexities.isNotEmpty && !complexities.contains(g.complexity)) {
       return false;
     }
+    if (excludedComplexities.contains(g.complexity)) return false;
     if (tagIds.isNotEmpty && g.tags.intersection(tagIds).isEmpty) return false;
+    if (g.tags.intersection(excludedTagIds).isNotEmpty) return false;
     if (onlyFavs && !g.favorite) return false;
     if (onlyNeverPlayed && g.playCount > 0) return false;
     return true;

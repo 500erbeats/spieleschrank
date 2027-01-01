@@ -30,6 +30,47 @@ class _FilterPanelState extends State<FilterPanel> {
     widget.onChanged();
   }
 
+  /// aus -> einschließen -> ausschließen -> aus
+  void _cycle<T>(T v, Set<T> inc, Set<T> exc) {
+    _change(() {
+      if (inc.contains(v)) {
+        inc.remove(v);
+        exc.add(v);
+      } else if (exc.contains(v)) {
+        exc.remove(v);
+      } else {
+        inc.add(v);
+      }
+    });
+  }
+
+  Widget _chip<T>({
+    required String label,
+    required T value,
+    required Set<T> inc,
+    required Set<T> exc,
+    Widget? avatar,
+    bool check = true,
+  }) {
+    final excluded = exc.contains(value);
+    final included = inc.contains(value);
+    return FilterChip(
+      avatar: excluded
+          ? const Icon(Icons.block, size: 16, color: Colors.red)
+          : avatar,
+      label: Text(
+        label,
+        style: excluded
+            ? const TextStyle(decoration: TextDecoration.lineThrough)
+            : null,
+      ),
+      showCheckmark: check && included,
+      selected: included || excluded,
+      selectedColor: excluded ? Colors.red.withValues(alpha: 0.22) : null,
+      onSelected: (_) => _cycle(value, inc, exc),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final playersLabelText =
@@ -86,18 +127,23 @@ class _FilterPanelState extends State<FilterPanel> {
           onChanged: (v) => _change(() => f.youngest = v < 3 ? 0 : v),
         ),
         const SizedBox(height: 8),
+        Text(
+          'Chips: 1× antippen = nur diese, 2× = alle außer diese, 3× = aus.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
         const Text('Komplexität (leer = alle)'),
         Wrap(
           spacing: 8,
           children: [
             for (final c in Complexity.values)
-              FilterChip(
+              _chip<Complexity>(
+                label: c.label,
+                value: c,
+                inc: f.complexities,
+                exc: f.excludedComplexities,
                 avatar: Icon(Icons.circle, size: 12, color: c.color),
-                label: Text(c.label),
-                showCheckmark: false,
-                selected: f.complexities.contains(c),
-                onSelected: (on) => _change(
-                    () => on ? f.complexities.add(c) : f.complexities.remove(c)),
+                check: false,
               ),
           ],
         ),
@@ -109,11 +155,11 @@ class _FilterPanelState extends State<FilterPanel> {
             spacing: 8,
             children: [
               for (final t in TagStore.instance.tags)
-                FilterChip(
-                  label: Text(t.name),
-                  selected: f.tagIds.contains(t.id),
-                  onSelected: (on) => _change(
-                      () => on ? f.tagIds.add(t.id) : f.tagIds.remove(t.id)),
+                _chip<int>(
+                  label: t.name,
+                  value: t.id,
+                  inc: f.tagIds,
+                  exc: f.excludedTagIds,
                 ),
             ],
           ),
